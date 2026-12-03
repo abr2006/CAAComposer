@@ -2,6 +2,12 @@
 
 All notable changes to the "caa-composer" extension will be documented in this file.
 
+## [0.0.25] - 2026-12-03
+
+### Fixed
+
+- Buildlink Fetch: include directory junctions and network reparse folders (`Dirent.isDirectory()` is false for those)
+
 ## [0.0.24] - 2026-12-03
 
 ### Fixed

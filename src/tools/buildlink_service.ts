@@ -79,7 +79,9 @@ export function fetch_buildlink_folders(
     ban_words_text: string = DEFAULT_BUILDLINK_BAN_WORDS,
     recurse_subfolders: boolean = true
 ): string[] {
-    const normalized_source = ensure_trailing_separator_(path.resolve(source_path.trim()));
+    const normalized_source = ensure_trailing_separator_(
+        path.resolve(strip_win32_device_prefix_(source_path.trim()))
+    );
     const results: string[] = [];
     find_folders_(
         normalized_source,
@@ -514,6 +516,33 @@ function wildcard_match_(text: string, pattern: string): boolean {
 }
 
 /**
+ * 子项是否为可进入的目录（含目录联接、指向目录的符号链接、网络重解析点）
+ */
+function is_child_directory_(full_path: string, entry: fs.Dirent): boolean {
+    try {
+        if (entry.isDirectory()) {
+            return true;
+        }
+    } catch {
+        // 继续用 stat 判断
+    }
+
+    try {
+        if (!entry.isSymbolicLink() && entry.isFile()) {
+            return false;
+        }
+    } catch {
+        // 继续用 stat 判断
+    }
+
+    try {
+        return fs.statSync(full_path).isDirectory();
+    } catch {
+        return false;
+    }
+}
+
+/**
  * 查找文件夹。recurse_subfolders 为 false 时只处理源目录的直接子级。
  */
 function find_folders_(
@@ -526,9 +555,15 @@ function find_folders_(
 ): void {
     let directories: string[];
     try {
-        directories = fs.readdirSync(root_path, { withFileTypes: true })
-            .filter((entry) => entry.isDirectory())
-            .map((entry) => path.join(root_path, entry.name));
+        const entries = fs.readdirSync(root_path, { withFileTypes: true });
+        directories = [];
+        for (const entry of entries) {
+            const full_path = path.join(root_path, entry.name);
+            // 网络共享和 mklink /J 上 Dirent.isDirectory() 常为 false，需 stat 跟随
+            if (is_child_directory_(full_path, entry)) {
+                directories.push(full_path);
+            }
+        }
     } catch {
         return;
     }

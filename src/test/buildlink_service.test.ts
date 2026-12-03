@@ -72,6 +72,23 @@ suite('Buildlink Symlink Preservation Test Suite', () => {
         }
     });
 
+    test('fetch includes directory junctions such as network reparse folders', function () {
+        if (process.platform !== 'win32') {
+            this.skip();
+        }
+
+        const root = make_temp_dir_('caa-buildlink-fetch-');
+        const real_frm = path.join(root, 'Real', 'NetMod.Frm');
+        fs.mkdirSync(real_frm, { recursive: true });
+        const source_root = path.join(root, 'Source');
+        fs.mkdirSync(source_root);
+        const junction = track_link_(path.join(source_root, 'NetMod.Frm'));
+        create_junction_dir_(junction, real_frm);
+
+        const fetched = fetch_buildlink_folders(source_root, '*.Frm');
+        assert.deepStrictEqual(fetched, ['.\\NetMod.Frm']);
+    });
+
     test('preserves local symlink/junction prefix without final-path resolution', function () {
         if (process.platform !== 'win32') {
             this.skip();
