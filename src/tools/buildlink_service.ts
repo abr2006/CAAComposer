@@ -79,7 +79,7 @@ export function fetch_buildlink_folders(
     ban_words_text: string = DEFAULT_BUILDLINK_BAN_WORDS,
     recurse_subfolders: boolean = true
 ): string[] {
-    const normalized_source = ensure_trailing_separator_(path.resolve(source_path));
+    const normalized_source = ensure_trailing_separator_(path.resolve(source_path.trim()));
     const results: string[] = [];
     find_folders_(
         normalized_source,
@@ -113,8 +113,8 @@ export function generate_buildlink_symlinks(
         return result;
     }
 
-    const source_base = ensure_trailing_separator_(path.resolve(source_root));
-    const target_base = ensure_trailing_separator_(path.resolve(target_root));
+    const source_base = ensure_trailing_separator_(path.resolve(source_root.trim()));
+    const target_base = ensure_trailing_separator_(path.resolve(target_root.trim()));
 
     if (!fs.existsSync(target_base)) {
         fs.mkdirSync(target_base, { recursive: true });
@@ -182,7 +182,66 @@ export function resolve_buildlink_full_path(source_root: string, relative_path: 
     if (normalized.startsWith('.\\') || normalized.startsWith('./')) {
         normalized = normalized.substring(2);
     }
-    return path.resolve(path.join(source_root, normalized));
+    return path.resolve(path.join(source_root.trim(), normalized));
+}
+
+/**
+ * 读取软链接/目录联接本身记录的直接目标路径（不做最终路径解析，保留路径中的本机符号链接）
+ */
+export function read_buildlink_target(link_path: string): string | undefined {
+    const normalized_link = format_mklink_path_(link_path);
+    try {
+        const raw_target = fs.readlinkSync(normalized_link);
+        const cleaned_target = strip_win32_device_prefix_(raw_target);
+        const resolved = path.win32.resolve(path.win32.dirname(normalized_link), cleaned_target);
+        return format_mklink_path_(resolved);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * 当 Windows 文件夹选择框将本机符号链接解析为 UNC 路径时，尝试还原为本机符号链接路径
+ * @param picked_path 选择框返回的路径
+ * @param hint_paths 参考路径（如当前 Source / Target / 工作区根）
+ */
+export function remap_unc_path_to_local_symlink(
+    picked_path: string,
+    hint_paths: string[] = []
+): string {
+    const trimmed = picked_path.trim();
+    if (!trimmed) {
+        return picked_path;
+    }
+
+    const normalized_picked = format_mklink_path_(strip_win32_device_prefix_(trimmed));
+    if (!normalized_picked.startsWith('\\\\')) {
+        return picked_path;
+    }
+
+    const normalized_lower = normalized_picked.toLowerCase();
+
+    const ancestor_candidates = collect_ancestor_symlink_candidates_(hint_paths);
+    const ancestor_match = find_best_symlink_remap_(
+        normalized_picked,
+        normalized_lower,
+        ancestor_candidates
+    );
+    if (ancestor_match) {
+        return ancestor_match;
+    }
+
+    const parent_child_candidates = collect_parent_dir_symlink_candidates_(hint_paths);
+    const parent_child_match = find_best_symlink_remap_(
+        normalized_picked,
+        normalized_lower,
+        parent_child_candidates
+    );
+    if (parent_child_match) {
+        return parent_child_match;
+    }
+
+    return picked_path;
 }
 
 /**
@@ -201,7 +260,7 @@ export interface BuildlinkSymlinkProbe {
  * @return 探针列表（按源路径排序；同一源目录去重）
  */
 export function collect_buildlink_symlink_probes(target_root: string): BuildlinkSymlinkProbe[] {
-    const target_base = path.resolve(target_root);
+    const target_base = path.resolve(target_root.trim());
     if (!fs.existsSync(target_base)) {
         return [];
     }
@@ -228,10 +287,9 @@ export function collect_buildlink_symlink_probes(target_root: string): Buildlink
             continue;
         }
 
-        let source_path: string;
-        try {
-            source_path = fs.realpathSync(link_path);
-        } catch {
+        // 只读取链接本身指向的目标路径，不做最终路径解析（避免把本机符号链接展开成 UNC）
+        const source_path = read_buildlink_target(link_path);
+        if (!source_path) {
             continue;
         }
 
@@ -246,14 +304,7 @@ export function collect_buildlink_symlink_probes(target_root: string): Buildlink
             continue;
         }
 
-        let probe_real_path = probe_path;
-        try {
-            probe_real_path = fs.realpathSync(probe_path);
-        } catch {
-            // 保持原路径
-        }
-
-        probes.set(key, { source_path, probe_path: probe_real_path });
+        probes.set(key, { source_path, probe_path });
     }
 
     return [...probes.values()].sort((a, b) =>
@@ -540,12 +591,8 @@ function prepare_target_for_junction_(
     }
 
     if (lstat.isSymbolicLink()) {
-        let current_target = '';
-        try {
-            current_target = format_mklink_path_(fs.realpathSync(normalized_target));
-        } catch {
-            current_target = '';
-        }
+        // 仅比对链接自身记录的目标路径，不对目标中的符号链接做最终路径解析
+        const current_target = read_buildlink_target(normalized_target) ?? '';
 
         if (
             current_target &&
@@ -615,10 +662,197 @@ function remove_reparse_point_only_(link_path: string): boolean {
 }
 
 /**
- * 规范化 mklink 使用的绝对路径（反斜杠、去除末尾分隔符）
+ * 规范化 mklink 使用的绝对路径（反斜杠、去除末尾分隔符；保留驱动器根目录反斜杠）
  */
 function format_mklink_path_(dir_path: string): string {
-    return path.win32.normalize(path.resolve(dir_path)).replace(/[\\/]+$/, '');
+    const normalized = path.win32.normalize(path.win32.resolve(dir_path.trim()));
+    if (/^[a-zA-Z]:\\$/.test(normalized)) {
+        return normalized;
+    }
+    return normalized.replace(/[\\/]+$/, '');
+}
+
+/**
+ * 去除 Windows 扩展路径或 NT 对象前缀（\\?\、\??\、\\?\UNC\、\??\UNC\）
+ */
+function strip_win32_device_prefix_(raw_path: string): string {
+    if (/^(?:\\\\\?|\\\?\?)[\\/]UNC[\\/]/i.test(raw_path)) {
+        return '\\\\' + raw_path.replace(/^(?:\\\\\?|\\\?\?)[\\/]UNC[\\/]/i, '');
+    }
+    if (/^(?:\\\\\?|\\\?\?)[\\/][a-zA-Z]:(?:[\\/]|$)/.test(raw_path)) {
+        return raw_path.replace(/^(?:\\\\\?|\\\?\?)[\\/]/i, '');
+    }
+    return raw_path;
+}
+
+interface LocalSymlinkMapping {
+    local_link_path: string;
+    unc_target: string;
+    unc_target_lower: string;
+}
+
+function is_reparse_link_(full_path: string, entry?: fs.Dirent): boolean {
+    if (entry) {
+        try {
+            if (entry.isSymbolicLink()) {
+                return true;
+            }
+            if (entry.isFile() || entry.isDirectory()) {
+                return false;
+            }
+        } catch {
+            // fall through to lstatSync
+        }
+    }
+    try {
+        return fs.lstatSync(full_path).isSymbolicLink();
+    } catch {
+        return false;
+    }
+}
+
+function try_read_unc_symlink_mapping_(
+    candidate_path: string,
+    entry?: fs.Dirent
+): LocalSymlinkMapping | undefined {
+    if (!is_reparse_link_(candidate_path, entry)) {
+        return undefined;
+    }
+    const target = read_buildlink_target(candidate_path);
+    if (!target || !target.startsWith('\\\\')) {
+        return undefined;
+    }
+    return {
+        local_link_path: format_mklink_path_(candidate_path),
+        unc_target: target,
+        unc_target_lower: target.toLowerCase(),
+    };
+}
+
+function collect_ancestor_symlink_candidates_(hint_paths: string[]): LocalSymlinkMapping[] {
+    const seen = new Set<string>();
+    const mappings: LocalSymlinkMapping[] = [];
+
+    for (const raw_hint of hint_paths) {
+        const trimmed = raw_hint.trim();
+        if (!trimmed) {
+            continue;
+        }
+        let current = format_mklink_path_(strip_win32_device_prefix_(trimmed));
+        if (current.startsWith('\\\\')) {
+            continue;
+        }
+
+        while (current) {
+            const parent = format_mklink_path_(path.win32.dirname(current));
+            if (parent.toLowerCase() === current.toLowerCase()) {
+                break;
+            }
+            const key = current.toLowerCase();
+            if (!seen.has(key)) {
+                seen.add(key);
+                const mapping = try_read_unc_symlink_mapping_(current);
+                if (mapping) {
+                    mappings.push(mapping);
+                }
+            }
+            current = parent;
+        }
+    }
+
+    return mappings;
+}
+
+function collect_parent_dir_symlink_candidates_(hint_paths: string[]): LocalSymlinkMapping[] {
+    const parent_dirs = new Map<string, string>();
+    for (const raw_hint of hint_paths) {
+        const trimmed = raw_hint.trim();
+        if (!trimmed) {
+            continue;
+        }
+        let current = format_mklink_path_(strip_win32_device_prefix_(trimmed));
+        if (current.startsWith('\\\\')) {
+            continue;
+        }
+
+        while (true) {
+            const parent = format_mklink_path_(path.win32.dirname(current));
+            if (parent.toLowerCase() === current.toLowerCase()) {
+                const key = current.toLowerCase();
+                if (!parent_dirs.has(key)) {
+                    parent_dirs.set(key, current);
+                }
+                break;
+            }
+            const parent_key = parent.toLowerCase();
+            if (!parent_dirs.has(parent_key)) {
+                parent_dirs.set(parent_key, parent);
+            }
+            current = parent;
+        }
+    }
+
+    const seen_links = new Set<string>();
+    const mappings: LocalSymlinkMapping[] = [];
+
+    for (const dir of parent_dirs.values()) {
+        let entries: fs.Dirent[];
+        try {
+            entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+            continue;
+        }
+
+        for (const entry of entries) {
+            const child_path = path.win32.join(dir, entry.name);
+            const key = child_path.toLowerCase();
+            if (seen_links.has(key)) {
+                continue;
+            }
+            seen_links.add(key);
+
+            const mapping = try_read_unc_symlink_mapping_(child_path, entry);
+            if (mapping) {
+                mappings.push(mapping);
+            }
+        }
+    }
+
+    return mappings;
+}
+
+function find_best_symlink_remap_(
+    normalized_picked: string,
+    normalized_lower: string,
+    candidates: LocalSymlinkMapping[]
+): string | undefined {
+    const ordered = [...candidates].sort(
+        (a, b) => b.unc_target_lower.length - a.unc_target_lower.length
+    );
+
+    for (const candidate of ordered) {
+        let suffix = '';
+        if (normalized_lower === candidate.unc_target_lower) {
+            suffix = '';
+        } else if (normalized_lower.startsWith(`${candidate.unc_target_lower}\\`)) {
+            suffix = normalized_picked.substring(candidate.unc_target.length + 1);
+        } else {
+            continue;
+        }
+
+        const remapped = suffix
+            ? format_mklink_path_(path.win32.join(candidate.local_link_path, suffix))
+            : candidate.local_link_path;
+        try {
+            if (fs.existsSync(remapped)) {
+                return remapped;
+            }
+        } catch {
+            // 忽略不可访问候选
+        }
+    }
+
+    return undefined;
 }
 
 function run_mklink_(target_link_path: string, source_full_path: string): MklinkRunResult {

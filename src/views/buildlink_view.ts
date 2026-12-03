@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import * as fs from 'fs';
 import * as path from 'path';
 import {
     collect_buildlink_symlink_probes,
@@ -8,6 +7,7 @@ import {
     fetch_buildlink_folders,
     generate_buildlink_symlinks,
     get_mklink_privilege_help,
+    remap_unc_path_to_local_symlink,
     resolve_buildlink_full_path,
 } from '../tools/buildlink_service';
 import { get_workspace_root } from '../config/caa_config';
@@ -90,6 +90,18 @@ export class BuildlinkViewProvider implements vscode.WebviewViewProvider {
         void this.global_state_.update(STATE_KEY, this.state_);
     }
 
+    private get_symlink_remap_hints_(): string[] {
+        const workspace_root = get_workspace_root();
+        const workspace_paths =
+            vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ?? [];
+        return [
+            this.state_.source_path,
+            this.state_.target_path,
+            workspace_root ?? '',
+            ...workspace_paths,
+        ];
+    }
+
     private post_state_(): void {
         void this.view_?.webview.postMessage({
             type: 'state',
@@ -122,7 +134,10 @@ export class BuildlinkViewProvider implements vscode.WebviewViewProvider {
                     this.state_.source_path ? vscode.Uri.file(this.state_.source_path) : undefined
                 );
                 if (picked) {
-                    this.state_.source_path = picked;
+                    this.state_.source_path = remap_unc_path_to_local_symlink(
+                        picked,
+                        this.get_symlink_remap_hints_()
+                    );
                     this.state_.folder_list = [];
                     this.save_state_();
                     this.post_state_();
@@ -138,7 +153,10 @@ export class BuildlinkViewProvider implements vscode.WebviewViewProvider {
                       : undefined;
                 const picked = await pick_folder_dialog(default_uri);
                 if (picked) {
-                    this.state_.target_path = picked;
+                    this.state_.target_path = remap_unc_path_to_local_symlink(
+                        picked,
+                        this.get_symlink_remap_hints_()
+                    );
                     this.save_state_();
                     this.post_state_();
                 }
@@ -481,17 +499,11 @@ export class BuildlinkViewProvider implements vscode.WebviewViewProvider {
 
 /**
  * 短暂打开再关闭探针文件，触发 Git 扩展识别所属仓库
- * @param probe_path 必须是软链接源文件夹内的真实磁盘路径
+ * @param probe_path 软链接源文件夹内的探针文件路径（保留本机符号链接，不展开为 UNC）
  */
 async function reveal_via_probe_file_(probe_path: string): Promise<boolean> {
     try {
-        let open_path = probe_path;
-        try {
-            open_path = fs.realpathSync(probe_path);
-        } catch {
-            // 使用原路径
-        }
-        const uri = vscode.Uri.file(open_path);
+        const uri = vscode.Uri.file(probe_path);
         const document = await vscode.workspace.openTextDocument(uri);
         await vscode.window.showTextDocument(document, {
             preview: true,

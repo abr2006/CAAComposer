@@ -2,6 +2,12 @@
 
 All notable changes to the "caa-composer" extension will be documented in this file.
 
+## [0.0.24] - 2026-12-03
+
+### Fixed
+
+- Buildlink: keep local symlink paths instead of resolving them to UNC when picking Source/Target or opening linked Git repos
+
 ## [0.0.23] - 2026-11-26
 
 ### Changed
