@@ -5,6 +5,7 @@ import { CaaCatalogEntry, scan_caa_catalogs } from '../catalog/caa_catalog_scann
 import { get_caa_config, get_workspace_root } from '../config/caa_config';
 import { format_catalog_naming_hint } from '../config/caa_catalog_naming';
 import { t } from '../i18n/t';
+import { CaaSettingsPanel } from './settings_view';
 
 /**
  * 侧边栏树节点
@@ -300,7 +301,7 @@ export function register_caa_sidebar(
         provider.refresh(true);
     });
     const open_settings_command = vscode.commands.registerCommand('caa-composer.openSettings', () => {
-        vscode.commands.executeCommand('workbench.action.openSettings', 'caaComposer');
+        CaaSettingsPanel.open(context);
     });
     const show_sidebar_command = vscode.commands.registerCommand('caa-composer.showSidebar', async () => {
         await vscode.commands.executeCommand('workbench.view.extension.caa-composer-sidebar');

@@ -40,6 +40,34 @@ export interface CleanupWebviewStrings {
     result_summary: string;
 }
 
+export interface SettingsItemStrings {
+    title: string;
+    description: string;
+}
+
+export interface SettingsWebviewStrings {
+    title: string;
+    subtitle: string;
+    scope_user: string;
+    scope_workspace: string;
+    no_workspace_hint: string;
+    open_json_button: string;
+    search_placeholder: string;
+    reset_button: string;
+    modified_badge: string;
+    inherited_badge: string;
+    choose_folder_title: string;
+    append_folder_title: string;
+    no_results: string;
+    env_name_placeholder: string;
+    env_value_placeholder: string;
+    env_add_button: string;
+    env_remove_title: string;
+    env_empty_hint: string;
+    groups: Record<'build' | 'run_env' | 'catalog' | 'debug' | 'format', string>;
+    items: Record<string, SettingsItemStrings>;
+}
+
 export function get_buildlink_webview_strings(): BuildlinkWebviewStrings {
     return {
         source_placeholder: t('Source folder path'),
@@ -85,5 +113,119 @@ export function get_cleanup_webview_strings(): CleanupWebviewStrings {
         no_win_b64: t('No win_b64 directories found'),
         waiting: t('Waiting for action…'),
         result_summary: t('Done: removed {0} item(s), {1} failure(s)'),
+    };
+}
+
+export function get_settings_webview_strings(): SettingsWebviewStrings {
+    return {
+        title: t('CAA Composer Settings'),
+        subtitle: t('Configure RADE, CATIA, Catalog, CNEXT debug, and clang-format options.'),
+        scope_user: t('User'),
+        scope_workspace: t('Workspace'),
+        no_workspace_hint: t('Open a folder first to edit Workspace settings.'),
+        open_json_button: t('Open settings.json'),
+        search_placeholder: t('Search CAA Composer settings…'),
+        reset_button: t('Reset'),
+        modified_badge: t('Modified'),
+        inherited_badge: t('Inherited from User'),
+        choose_folder_title: t('Choose folder'),
+        append_folder_title: t('Append folder'),
+        no_results: t('No matching settings found.'),
+        env_name_placeholder: t('Variable name'),
+        env_value_placeholder: t('Value'),
+        env_add_button: t('Add'),
+        env_remove_title: t('Remove'),
+        env_empty_hint: t('No extra environment variables configured.'),
+        groups: {
+            build: t('Build'),
+            run_env: t('Run Environment'),
+            catalog: 'Catalog',
+            debug: t('Debug (CNEXT)'),
+            format: t('Format (clang-format)'),
+        },
+        items: {
+            radePath: {
+                title: t('RADE Path'),
+                description: t('RADE install root, e.g. C:\\DS\\RADE20'),
+            },
+            catiaPath: {
+                title: t('CATIA Path'),
+                description: t(
+                    'CATIA paths passed to mkGetPreq during build. Multiple paths are allowed, separated by semicolons. Example: C:\\DS\\B20;E:\\XyRoot\\xy\\XYC\\B20'
+                ),
+            },
+            version: {
+                title: t('CATIA / RADE Version'),
+                description: t(
+                    'CATIA/RADE level for tck_profile.bat (R20 → V5R20_B20; R26 → V5_6R2016_B26). You may paste a full TCK name. If unset, read from RADE TCK/Install.txt.'
+                ),
+            },
+            runMkRtv: {
+                title: t('Run mkrtv after build'),
+                description: t('Run mkrtv.bat after build (not during clean)'),
+            },
+            useDevEnvShell: {
+                title: t('Use VS Developer Command Prompt'),
+                description: t(
+                    'Run RADE build scripts inside the Visual Studio Developer Command Prompt'
+                ),
+            },
+            runEnvironment: {
+                title: t('Run Environment'),
+                description: t(
+                    'Extra environment variables for CAA test run. One NAME=VALUE per item, applied as set NAME=VALUE before mkrun. Example: XXX=X:\\XXX'
+                ),
+            },
+            'catalog.modulePrefix': {
+                title: t('Catalog Module Prefix'),
+                description: t('Fixed Catalog module name prefix, e.g. XYC'),
+            },
+            'catalog.frmPattern': {
+                title: t('Frm Pattern'),
+                description: t('Frm directory glob, e.g. *.Frm'),
+            },
+            'catalog.catalogPattern': {
+                title: t('Catalog Pattern'),
+                description: t('Catalog directory glob, e.g. *.Catalog.m'),
+            },
+            'catalog.catfctPattern': {
+                title: t('CATfct Pattern'),
+                description: t('CATfct resource glob, e.g. *.Feature.CATfct'),
+            },
+            'catalog.catspecsPattern': {
+                title: t('CATSpecs Pattern'),
+                description: t('CATSpecs resource glob, e.g. *.Feature.CATSpecs'),
+            },
+            'debug.autoSetupLaunchJson': {
+                title: t('Auto Setup launch.json'),
+                description: t(
+                    'On build, write .vscode/launch.json with Attach to CATIA CNEXT when missing'
+                ),
+            },
+            'debug.autoAttachOnTestRun': {
+                title: t('Auto Attach on Test Run'),
+                description: t(
+                    'After test run, wait for CNEXT.exe and attach the debugger automatically'
+                ),
+            },
+            'debug.processName': {
+                title: t('Debug Process Name'),
+                description: t('Process name to attach when debugging (default CNEXT.exe)'),
+            },
+            'debug.attachTimeoutSeconds': {
+                title: t('Attach Timeout (seconds)'),
+                description: t('Seconds to wait for CNEXT.exe after starting a test run'),
+            },
+            'format.autoSetupClangFormat': {
+                title: t('Auto Setup clang-format'),
+                description: t(
+                    'On build, write .clang-format and workspace format settings when missing'
+                ),
+            },
+            'format.formatOnSave': {
+                title: t('Format on Save'),
+                description: t('Enable editor.formatOnSave for C/C++ in .vscode/settings.json'),
+            },
+        },
     };
 }

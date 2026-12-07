@@ -2,6 +2,12 @@
 
 All notable changes to the "caa-composer" extension will be documented in this file.
 
+## [0.0.27] - 2026-12-07
+
+### Fixed
+
+- Configuration opens the CAA Composer settings panel instead of the VS Code Settings page, which froze Cursor on first open
+
 ## [0.0.26] - 2026-12-07
 
 ### Fixed
