@@ -2,6 +2,16 @@
 
 All notable changes to the "caa-composer" extension will be documented in this file.
 
+## [0.0.26] - 2026-12-07
+
+### Fixed
+
+- Configuration still opens VS Code Settings. `runEnvironment` is a list of `NAME=VALUE` strings so the Settings page no longer freezes on first open (object settings were blocking the window)
+
+### Changed
+
+- Marketplace keywords are `CAA`, `CAA Composer`, `yanmiping`, and `Buildlink`
+
 ## [0.0.25] - 2026-12-03
 
 ### Fixed

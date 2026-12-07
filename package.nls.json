@@ -24,7 +24,7 @@
   "config.version.description": "CATIA/RADE level for tck_profile.bat (R20 → V5R20_B20; R26 → V5_6R2016_B26). You may paste a full TCK name. If unset, read from RADE TCK/Install.txt.",
   "config.runMkRtv.description": "Run mkrtv.bat after build (not during clean)",
   "config.useDevEnvShell.description": "Run RADE build scripts inside the Visual Studio Developer Command Prompt",
-  "config.runEnvironment.description": "Extra environment variables for CAA test run. Add a name on the left and a value on the right (name = value). Each pair is applied as set NAME=VALUE before mkrun. Example: name XXX, value X:\\XXX",
+  "config.runEnvironment.description": "Extra environment variables for CAA test run. One NAME=VALUE per item, applied as set NAME=VALUE before mkrun. Example: XXX=X:\\XXX",
   "config.catalog.modulePrefix.description": "Fixed Catalog module name prefix, e.g. XYC",
   "config.catalog.frmPattern.description": "Frm directory glob, e.g. *.Frm",
   "config.catalog.catalogPattern.description": "Catalog directory glob, e.g. *.Catalog.m",

@@ -3,18 +3,14 @@
   "displayName": "CAA Composer",
   "description": "%extension.description%",
   "icon": "resources/CAAComposer.png",
-  "version": "0.0.25",
+  "version": "0.0.26",
   "publisher": "yanmiping",
   "license": "MIT",
   "keywords": [
     "CAA",
     "CAA Composer",
-    "caa composer",
-    "CATIA",
-    "Buildlink",
-    "RADE",
-    "CNEXT",
-    "Imakefile"
+    "yanmiping",
+    "Buildlink"
   ],
   "repository": {
     "type": "git",
@@ -225,9 +221,9 @@
           "description": "%config.useDevEnvShell.description%"
         },
         "caaComposer.runEnvironment": {
-          "type": "object",
-          "default": {},
-          "additionalProperties": {
+          "type": "array",
+          "default": [],
+          "items": {
             "type": "string"
           },
           "description": "%config.runEnvironment.description%"
